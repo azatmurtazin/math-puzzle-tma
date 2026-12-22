@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Счёт • Математическая головоломка</title>
+
+  <!-- Официальный Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-color: #f4f5f7;
+      --surface-color: #ffffff;
+      --secondary-bg: #eef0f4;
+      --text-color: #111827;
+      --hint-color: #6b7280;
+      --accent-color: #2563eb;
+      --accent-text: #ffffff;
+      --danger-color: #ef4444;
+      --success-color: #10b981;
+      --border-color: rgba(17, 24, 39, 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-color: #0f1115;
+        --surface-color: #181b22;
+        --secondary-bg: #222630;
+        --text-color: #f3f4f6;
+        --hint-color: #9ca3af;
+        --accent-color: #3b82f6;
+        --accent-text: #ffffff;
+        --border-color: rgba(255, 255, 255, 0.08);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      overflow-x: hidden;
+    }
+
+    .surface {
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-color);
+    }
+
+    .secondary-surface {
+      background-color: var(--secondary-bg);
+    }
+
+    .accent-btn {
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+    }
+
+    .text-hint {
+      color: var(--hint-color);
+    }
+
+    /* Анимация тряски при ошибке */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.36s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    /* Плавное появление карточки/уравнения */
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(8px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.24s ease-out both;
+    }
+
+    /* Эффект пульсации для сердечка */
+    @keyframes heartPop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.28); }
+      100% { transform: scale(1); }
+    }
+    .animate-heart {
+      animation: heartPop 0.35s ease-in-out;
+    }
+
+    /* Кнопки ответов */
+    .answer-btn {
+      background-color: var(--surface-color);
+      border: 1.5px solid var(--border-color);
+      color: var(--text-color);
+      transition: transform 0.1s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+    .answer-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+    .answer-btn.correct {
+      background-color: var(--success-color) !important;
+      border-color: var(--success-color) !important;
+      color: #ffffff !important;
+    }
+    .answer-btn.wrong {
+      background-color: var(--danger-color) !important;
+      border-color: var(--danger-color) !important;
+      color: #ffffff !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen w-full">
+
+  <!-- Основной адаптивный контейнер -->
+  <div class="flex flex-col flex-1 w-full max-w-md mx-auto px-4 pt-3 pb-2 gap-4">
+
+    <!-- Верхняя панель статуса (скрыта на стартовом экране) -->
+    <header id="gameHeader" class="hidden flex items-center justify-between gap-2 pt-1">
+      <!-- Кнопка выхода в меню -->
+      <button id="btnBackMenu" aria-label="Меню"
+        class="secondary-surface w-10 h-10 rounded-xl flex items-center justify-center active:scale-95 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+        </svg>
+      </button>
+
+      <!-- Уровень и счёт -->
+      <div class="flex flex-col items-center">
+        <span id="headerLevel" class="text-xs font-semibold uppercase tracking-wider text-hint">Уровень 1</span>
+        <span id="headerScore" class="text-sm font-bold tabular-nums">0 очков</span>
+      </div>
+
+      <!-- Жизни + кнопка пополнения за рекламу -->
+      <button id="btnHeaderLives" title="Пополнить жизнь за рекламу"
+        class="surface px-3 h-10 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+        <span id="livesContainer" class="flex items-center gap-0.5 text-base leading-none"></span>
+        <span id="lifePlusBadge" class="hidden text-xs font-bold px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-500">+1</span>
+      </button>
+    </header>
+
+    <!-- ========== ЭКРАН 1: СТАРТОВОЕ МЕНЮ ========== -->
+    <main id="screenMenu" class="flex-1 flex flex-col justify-center gap-6 py-4 animate-pop">
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl accent-btn shadow-lg mb-2">
+          <span class="text-2xl font-extrabold tracking-tight">÷×</span>
+        </div>
+        <h1 class="text-3xl font-extrabold tracking-tight">Счёт</h1>
+        <p class="text-sm text-hint max-w-xs mx-auto">
+          10 примеров на уровень, 3 жизни и плавный рост сложности.
+        </p>
+      </div>
+
+      <!-- Карточка статистики -->
+      <div class="surface rounded-2xl p-4 grid grid-cols-3 gap-2 text-center shadow-sm">
+        <div>
+          <div id="statLevel" class="text-xl font-extrabold tabular-nums">1</div>
+          <div class="text-[11px] font-medium text-hint">Уровень</div>
+        </div>
+        <div class="border-x" style="border-color: var(--border-color);">
+          <div id="statBestStreak" class="text-xl font-extrabold tabular-nums">0</div>
+          <div class="text-[11px] font-medium text-hint">Лучшая серия</div>
+        </div>
+        <div>
+          <div id="statTotalScore" class="text-xl font-extrabold tabular-nums">0</div>
+          <div class="text-[11px] font-medium text-hint">Всего очков</div>
+        </div>
+      </div>
+
+      <!-- Переключатель сложности -->
+      <div class="surface rounded-2xl p-3 space-y-2.5 shadow-sm">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-hint">Сложность</span>
+          <span id="difficultyHint" class="text-xs font-medium text-hint">Растёт с уровнем</span>
+        </div>
+        <div id="difficultySelector" class="grid grid-cols-2 gap-2">
+          <button data-diff="auto" class="diff-btn py-2.5 px-3 rounded-xl text-sm font-semibold transition">
+            Авто / Рост
+          </button>
+          <button data-diff="easy" class="diff-btn py-2.5 px-3 rounded-xl text-sm font-semibold transition">
+            Лёгкий
+          </button>
+          <button data-diff="medium" class="diff-btn py-2.5 px-3 rounded-xl text-sm font-semibold transition">
+            Средний
+          </button>
+          <button data-diff="hard" class="diff-btn py-2.5 px-3 rounded-xl text-sm font-semibold transition">
+            Сложный
+          </button>
+        </div>
+      </div>
+
+      <!-- Кнопка старта -->
+      <button id="btnStartGame"
+        class="accent-btn w-full py-4 rounded-2xl text-base font-bold shadow-lg active:scale-[0.98] transition">
+        Играть
+      </button>
+    </main>
+
+    <!-- ========== ЭКРАН 2: ИГРОВОЙ ПРОЦЕСС ========== -->
+    <main id="screenGame" class="hidden flex-1 flex flex-col justify-between gap-4 pb-2">
+      <!-- Прогресс-бар уровня (10 вопросов) -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs font-semibold text-hint">
+          <span id="questionCounter">Вопрос 1 из 10</span>
+          <span id="streakBadge" class="hidden text-emerald-500 font-bold">🔥 Серия 0</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full secondary-surface overflow-hidden">
+          <div id="progressBar" class="h-full rounded-full transition-all duration-300"
+            style="width: 10%; background-color: var(--accent-color);"></div>
+        </div>
+      </div>
+
+      <!-- Карточка примера -->
+      <div id="equationCard"
+        class="surface flex-1 min-h-[180px] rounded-3xl flex flex-col items-center justify-center p-6 shadow-sm">
+        <span id="diffTag" class="text-[11px] font-semibold uppercase tracking-wider text-hint mb-3 px-2.5 py-1 rounded-full secondary-surface">
+          Авто • Ур. 1
+        </span>
+        <div id="equationText" class="text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums text-center">
+          7 + 5 = ?
+        </div>
+        <div id="feedbackText" class="h-5 mt-3 text-xs font-semibold text-hint"></div>
+      </div>
+
+      <!-- Сетка 2x2 с вариантами ответов -->
+      <div id="answersGrid" class="grid grid-cols-2 gap-3 w-full">
+        <button class="answer-btn h-20 rounded-2xl text-2xl font-bold tabular-nums shadow-sm"></button>
+        <button class="answer-btn h-20 rounded-2xl text-2xl font-bold tabular-nums shadow-sm"></button>
+        <button class="answer-btn h-20 rounded-2xl text-2xl font-bold tabular-nums shadow-sm"></button>
+        <button class="answer-btn h-20 rounded-2xl text-2xl font-bold tabular-nums shadow-sm"></button>
+      </div>
+    </main>
+
+    <!-- ========== ЭКРАН 3: УРОВЕНЬ ПРОЙДЕН ========== -->
+    <main id="screenLevelComplete" class="hidden flex-1 flex flex-col justify-center gap-5 animate-pop">
+      <div class="surface rounded-3xl p-6 text-center space-y-5 shadow-sm">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-500 text-3xl">
+          ✓
+        </div>
+        <div class="space-y-1">
+          <h2 id="completeTitle" class="text-2xl font-extrabold">Уровень 1 пройден!</h2>
+          <p class="text-sm text-hint">Отличный результат. Можно идти дальше.</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-2">
+          <div class="secondary-surface rounded-2xl p-3">
+            <div id="completeScore" class="text-lg font-extrabold tabular-nums">+100</div>
+            <div class="text-[11px] text-hint font-medium">За уровень</div>
+          </div>
+          <div class="secondary-surface rounded-2xl p-3">
+            <div id="completeStreak" class="text-lg font-extrabold tabular-nums">0</div>
+            <div class="text-[11px] text-hint font-medium">Серия</div>
+          </div>
+          <div class="secondary-surface rounded-2xl p-3">
+            <div id="completeLives" class="text-lg font-extrabold tabular-nums">3/3</div>
+            <div class="text-[11px] text-hint font-medium">Жизни</div>
+          </div>
+        </div>
+
+        <!-- Предложение пополнить жизнь, если неполные -->
+        <button id="btnCompleteAddLife"
+          class="hidden w-full py-3 rounded-xl text-sm font-semibold bg-rose-500/10 text-rose-500 active:scale-[0.98] transition">
+          ❤️ +1 жизнь за рекламу
+        </button>
+
+        <div class="space-y-2.5 pt-1">
+          <button id="btnNextLevel"
+            class="accent-btn w-full py-4 rounded-2xl text-base font-bold shadow-md active:scale-[0.98] transition">
+            Следующий уровень
+          </button>
+          <button id="btnCompleteMenu"
+            class="secondary-surface w-full py-3 rounded-2xl text-sm font-semibold active:scale-[0.98] transition">
+            В меню
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Ненавязчивый баннер внизу экрана (вне зоны игровых кнопок) -->
+    <footer class="w-full pt-1 mt-auto">
+      <div class="secondary-surface w-full h-12 rounded-xl border border-dashed flex items-center justify-center gap-2 text-xs text-hint"
+        style="border-color: var(--border-color);">
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider surface">Реклама</span>
+        <span>Место для баннера (320×50)</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ========== МОДАЛЬНОЕ ОКНО: GAME OVER (0 жизней) ========== -->
+  <div id="modalGameOver" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+    <div class="surface w-full max-w-sm rounded-3xl p-6 text-center space-y-5 shadow-2xl animate-pop">
+      <div class="text-4xl">💔</div>
+      <div class="space-y-1">
+        <h3 class="text-xl font-extrabold">Жизни закончились</h3>
+        <p class="text-sm text-hint">
+          Посмотрите короткую рекламу, чтобы получить 1 жизнь и продолжить с этого же примера.
+        </p>
+      </div>
+      <div class="space-y-2.5">
+        <button id="btnWatchAdLife"
+          class="accent-btn w-full py-3.5 rounded-2xl text-sm font-bold shadow-md active:scale-[0.98] transition">
+          ❤️ +1 жизнь за рекламу
+        </button>
+        <button id="btnRestartLevel"
+          class="secondary-surface w-full py-3 rounded-2xl text-sm font-semibold active:scale-[0.98] transition">
+          Начать заново
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ОВЕРЛЕЙ СИМУЛЯЦИИ РЕКЛАМЫ (Rewarded / Interstitial) ========== -->
+  <div id="modalAd" class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center p-6 bg-neutral-950/95 text-white">
+    <div class="w-full max-w-xs text-center space-y-6 animate-pop">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs font-semibold uppercase tracking-wider text-neutral-300">
+        <span id="adTypeLabel">Реклама</span>
+      </div>
+
+      <div class="w-20 h-20 mx-auto rounded-3xl bg-white/10 flex items-center justify-center text-3xl font-extrabold tabular-nums">
+        <span id="adCountdown">3</span>
+      </div>
+
+      <div class="space-y-1">
+        <p id="adTitle" class="text-lg font-bold">Идёт показ ролика...</p>
+        <p id="adSubtitle" class="text-xs text-neutral-400">Награда будет начислена автоматически</p>
+      </div>
+
+      <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+        <div id="adProgressBar" class="h-full bg-blue-500 transition-all duration-1000 ease-linear" style="width: 0%;"></div>
+      </div>
+
+      <button id="btnCloseAd" class="hidden w-full py-3 rounded-2xl bg-white text-neutral-900 font-bold text-sm active:scale-95 transition">
+        Закрыть и продолжить
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Инициализация Telegram WebApp SDK и адаптация темы
+     */
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+    function applyTelegramTheme() {
+      if (!tg) return;
+      try {
+        tg.ready();
+        tg.expand();
+        const tp = tg.themeParams || {};
+        const root = document.documentElement.style;
+        if (tp.bg_color) root.setProperty('--bg-color', tp.bg_color);
+        if (tp.secondary_bg_color) {
+          root.setProperty('--surface-color', tp.secondary_bg_color);
+          root.setProperty('--secondary-bg', tp.bg_color || '#eef0f4');
+        }
+        if (tp.text_color) root.setProperty('--text-color', tp.text_color);
+        if (tp.hint_color) root.setProperty('--hint-color', tp.hint_color);
+        if (tp.button_color) root.setProperty('--accent-color', tp.button_color);
+        if (tp.button_text_color) root.setProperty('--accent-text', tp.button_text_color);
+      } catch (e) {
+        console.warn('Не удалось применить тему Telegram:', e);
+      }
+    }
+
+    function haptic(type = 'light') {
+      try {
+        if (!tg || !tg.HapticFeedback) return;
+        if (type === 'success' || type === 'error' || type === 'warning') {
+          tg.HapticFeedback.notificationOccurred(type);
+        } else {
+          tg.HapticFeedback.impactOccurred(type);
+        }
+      } catch (_) {}
+    }
+
+    /**
+     * Хранилище прогресса: Telegram CloudStorage с резервом в localStorage
+     */
+    const STORAGE_KEY = 'math_puzzle_tma_v1';
+
+    const defaultState = {
+      level: 1,
+      totalScore: 0,
+      bestStreak: 0,
+      difficulty: 'auto', // 'auto' | 'easy' | 'medium' | 'hard'
+      completedLevelsCount: 0
+    };
+
+    let savedState = { ...defaultState };
+
+    function loadProgress(callback) {
+      const fallback = () => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            savedState = { ...defaultState, ...JSON.parse(raw) };
+          }
+        } catch (e) {
+          console.warn('Ошибка чтения localStorage:', e);
+        }
+        callback();
+      };
+
+      if (tg && tg.CloudStorage) {
+        try {
+          tg.CloudStorage.getItem(STORAGE_KEY, (err, value) => {
+            if (!err && value) {
+              try {
+                savedState = { ...defaultState, ...JSON.parse(value) };
+                callback();
+                return;
+              } catch (_) {}
+            }
+            fallback();
+          });
+          return;
+        } catch (_) {}
+      }
+      fallback();
+    }
+
+    function saveProgress() {
+      const serialized = JSON.stringify(savedState);
+      try {
+        localStorage.setItem(STORAGE_KEY, serialized);
+      } catch (_) {}
+
+      if (tg && tg.CloudStorage) {
+        try {
+          tg.CloudStorage.setItem(STORAGE_KEY, serialized, () => {});
+        } catch (_) {}
+      }
+    }
+
+    /**
+     * Состояние текущей игровой сессии
+     */
+    const QUESTIONS_PER_LEVEL = 10;
+    const MAX_LIVES = 3;
+
+    const session = {
+      questionIndex: 0, // 0..9
+      lives: MAX_LIVES,
+      levelScore: 0,
+      streak: 0,
+      currentQuestion: null,
+      isLocked: false,
+      adTimer: null
+    };
+
+    /**
+     * DOM-элементы
+     */
+    const el = {
+      gameHeader: document.getElementById('gameHeader'),
+      headerLevel: document.getElementById('headerLevel'),
+      headerScore: document.getElementById('headerScore'),
+      livesContainer: document.getElementById('livesContainer'),
+      lifePlusBadge: document.getElementById('lifePlusBadge'),
+      btnBackMenu: document.getElementById('btnBackMenu'),
+      btnHeaderLives: document.getElementById('btnHeaderLives'),
+
+      screenMenu: document.getElementById('screenMenu'),
+      screenGame: document.getElementById('screenGame'),
+      screenLevelComplete: document.getElementById('screenLevelComplete'),
+
+      statLevel: document.getElementById('statLevel'),
+      statBestStreak: document.getElementById('statBestStreak'),
+      statTotalScore: document.getElementById('statTotalScore'),
+      difficultyHint: document.getElementById('difficultyHint'),
+      diffButtons: Array.from(document.querySelectorAll('.diff-btn')),
+      btnStartGame: document.getElementById('btnStartGame'),
+
+      questionCounter: document.getElementById('questionCounter'),
+      streakBadge: document.getElementById('streakBadge'),
+      progressBar: document.getElementById('progressBar'),
+      equationCard: document.getElementById('equationCard'),
+      diffTag: document.getElementById('diffTag'),
+      equationText: document.getElementById('equationText'),
+      feedbackText: document.getElementById('feedbackText'),
+      answerButtons: Array.from(document.querySelectorAll('.answer-btn')),
+
+      completeTitle: document.getElementById('completeTitle'),
+      completeScore: document.getElementById('completeScore'),
+      completeStreak: document.getElementById('completeStreak'),
+      completeLives: document.getElementById('completeLives'),
+      btnCompleteAddLife: document.getElementById('btnCompleteAddLife'),
+      btnNextLevel: document.getElementById('btnNextLevel'),
+      btnCompleteMenu: document.getElementById('btnCompleteMenu'),
+
+      modalGameOver: document.getElementById('modalGameOver'),
+      btnWatchAdLife: document.getElementById('btnWatchAdLife'),
+      btnRestartLevel: document.getElementById('btnRestartLevel'),
+
+      modalAd: document.getElementById('modalAd'),
+      adTypeLabel: document.getElementById('adTypeLabel'),
+      adCountdown: document.getElementById('adCountdown'),
+      adTitle: document.getElementById('adTitle'),
+      adSubtitle: document.getElementById('adSubtitle'),
+      adProgressBar: document.getElementById('adProgressBar'),
+      btnCloseAd: document.getElementById('btnCloseAd')
+    };
+
+    const DIFF_LABELS = {
+      auto: { name: 'Авто / Рост', hint: 'Растёт с уровнем' },
+      easy: { name: 'Лёгкий', hint: '+ и − до 20' },
+      medium: { name: 'Средний', hint: '+, −, × до 100' },
+      hard: { name: 'Сложный', hint: 'Все действия' }
+    };
+
+    /**
+     * Генератор примеров и правдоподобных дистракторов
+     */
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function getEffectiveTier() {
+      if (savedState.difficulty !== 'auto') return savedState.difficulty;
+      if (savedState.level <= 2) return 'easy';
+      if (savedState.level <= 5) return 'medium';
+      return 'hard';
+    }
+
+    function generateQuestion() {
+      const tier = getEffectiveTier();
+      const lvl = savedState.level;
+      let ops = ['+', '-'];
+
+      if (tier === 'medium') ops = ['+', '-', '×'];
+      if (tier === 'hard') ops = ['+', '-', '×', '÷'];
+
+      const op = ops[randInt(0, ops.length - 1)];
+      let x = 0;
+      let y = 0;
+      let answer = 0;
+
+      // Масштаб чисел для авто-режима
+      const bonus = savedState.difficulty === 'auto' ? Math.min(lvl * 3, 40) : 0;
+
+      if (op === '+') {
+        const max = tier === 'easy' ? 15 + bonus : tier === 'medium' ? 45 + bonus : 95 + bonus;
+        x = randInt(2, max);
+        y = randInt(2, max);
+        answer = x + y;
+      } else if (op === '-') {
+        const max = tier === 'easy' ? 18 + bonus : tier === 'medium' ? 55 + bonus : 120 + bonus;
+        x = randInt(5, max);
+        y = randInt(1, x - 1); // без отрицательных ответов
+        answer = x - y;
+      } else if (op === '×') {
+        const maxA = tier === 'medium' ? 10 : 14;
+        const maxB = tier === 'medium' ? 9 : 12;
+        x = randInt(2, maxA);
+        y = randInt(2, maxB);
+        answer = x * y;
+      } else {
+        // Целочисленное деление без остатка
+        y = randInt(2, 12);
+        answer = randInt(2, tier === 'hard' ? 15 : 10);
+        x = y * answer;
+      }
+
+      // Генерация 3 правдоподобных неправильных вариантов
+      const distractors = new Set();
+      const candidates = [
+        answer + 1, answer - 1,
+        answer + 2, answer - 2,
+        answer + 10, answer - 10,
+        answer + (op === '×' ? x : 3),
+        answer - (op === '×' ? y : 3)
+      ];
+
+      // Перемешиваем кандидатов
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+
+      for (const c of candidates) {
+        if (distractors.size >= 3) break;
+        if (c !== answer && c > 0 && !distractors.has(c)) {
+          distractors.add(c);
+        }
+      }
+
+      // Гарантированный добор, если кандидатов не хватило
+      let offset = 3;
+      while (distractors.size < 3) {
+        const alt = answer + offset;
+        if (alt > 0 && alt !== answer) distractors.add(alt);
+        offset = offset > 0 ? -offset : -offset + 1;
+      }
+
+      const options = [answer, ...Array.from(distractors)];
+      for (let i = options.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [options[i], options[j]] = [options[j], options[i]];
+      }
+
+      return { x, y, op, answer, options, tier };
+    }
+
+    /**
+     * Обновление интерфейса
+     */
+    function showScreen(name) {
+      el.screenMenu.classList.add('hidden');
+      el.screenGame.classList.add('hidden');
+      el.screenLevelComplete.classList.add('hidden');
+      el.gameHeader.classList.add('hidden');
+
+      if (name === 'menu') {
+        el.screenMenu.classList.remove('hidden');
+        updateMenuUI();
+      } else if (name === 'game') {
+        el.gameHeader.classList.remove('hidden');
+        el.screenGame.classList.remove('hidden');
+        renderLives();
+        updateHeader();
+      } else if (name === 'complete') {
+        el.gameHeader.classList.remove('hidden');
+        el.screenLevelComplete.classList.remove('hidden');
+        renderLives();
+        updateHeader();
+      }
+    }
+
+    function updateMenuUI() {
+      el.statLevel.textContent = savedState.level;
+      el.statBestStreak.textContent = savedState.bestStreak;
+      el.statTotalScore.textContent = savedState.totalScore;
+      el.difficultyHint.textContent = DIFF_LABELS[savedState.difficulty].hint;
+
+      el.diffButtons.forEach((btn) => {
+        const active = btn.dataset.diff === savedState.difficulty;
+        if (active) {
+          btn.classList.add('accent-btn', 'shadow-sm');
+          btn.classList.remove('secondary-surface');
+        } else {
+          btn.classList.remove('accent-btn', 'shadow-sm');
+          btn.classList.add('secondary-surface');
+        }
+      });
+    }
+
+    function updateHeader() {
+      el.headerLevel.textContent = `Уровень ${savedState.level}`;
+      el.headerScore.textContent = `${savedState.totalScore} очков`;
+    }
+
+    function renderLives(animate = false) {
+      let html = '';
+      for (let i = 0; i < MAX_LIVES; i++) {
+        const alive = i < session.lives;
+        html += `<span class="${alive ? '' : 'opacity-25'} ${animate && i === session.lives - 1 ? 'animate-heart' : ''}">❤️</span>`;
+      }
+      el.livesContainer.innerHTML = html;
+
+      if (session.lives < MAX_LIVES) {
+        el.lifePlusBadge.classList.remove('hidden');
+      } else {
+        el.lifePlusBadge.classList.add('hidden');
+      }
+    }
+
+    function renderQuestion() {
+      const q = generateQuestion();
+      session.currentQuestion = q;
+      session.isLocked = false;
+
+      el.questionCounter.textContent = `Вопрос ${session.questionIndex + 1} из ${QUESTIONS_PER_LEVEL}`;
+      const progress = ((session.questionIndex + 1) / QUESTIONS_PER_LEVEL) * 100;
+      el.progressBar.style.width = `${progress}%`;
+
+      if (session.streak >= 2) {
+        el.streakBadge.classList.remove('hidden');
+        el.streakBadge.textContent = `🔥 Серия ${session.streak}`;
+      } else {
+        el.streakBadge.classList.add('hidden');
+      }
+
+      const modeText = savedState.difficulty === 'auto'
+        ? `Авто • Ур. ${savedState.level}`
+        : DIFF_LABELS[savedState.difficulty].name;
+      el.diffTag.textContent = modeText;
+
+      el.equationText.textContent = `${q.x} ${q.op} ${q.y} = ?`;
+      el.feedbackText.textContent = '';
+
+      // Перезапуск анимации карточки
+      el.equationCard.classList.remove('animate-pop', 'animate-shake');
+      void el.equationCard.offsetWidth;
+      el.equationCard.classList.add('animate-pop');
+
+      el.answerButtons.forEach((btn, idx) => {
+        btn.disabled = false;
+        btn.textContent = q.options[idx];
+        btn.dataset.value = q.options[idx];
+        btn.classList.remove('correct', 'wrong');
+      });
+    }
+
+    /**
+     * Игровая логика
+     */
+    function startLevel(resetLives = true) {
+      session.questionIndex = 0;
+      session.levelScore = 0;
+      if (resetLives) session.lives = MAX_LIVES;
+      el.modalGameOver.classList.add('hidden');
+      showScreen('game');
+      renderQuestion();
+    }
+
+    function handleAnswer(btn) {
+      if (session.isLocked || !session.currentQuestion) return;
+      session.isLocked = true;
+
+      const selected = Number(btn.dataset.value);
+      const correct = session.currentQuestion.answer;
+
+      el.answerButtons.forEach((b) => { b.disabled = true; });
+
+      if (selected === correct) {
+        btn.classList.add('correct');
+        haptic('success');
+
+        session.streak += 1;
+        if (session.streak > savedState.bestStreak) {
+          savedState.bestStreak = session.streak;
+        }
+        const pts = 10 + Math.min(session.streak, 5) * 2;
+        session.levelScore += pts;
+        savedState.totalScore += pts;
+        el.feedbackText.textContent = `Верно! +${pts}`;
+        updateHeader();
+        saveProgress();
+
+        setTimeout(() => {
+          session.questionIndex += 1;
+          if (session.questionIndex >= QUESTIONS_PER_LEVEL) {
+            finishLevel();
+          } else {
+            renderQuestion();
+          }
+        }, 550);
+      } else {
+        btn.classList.add('wrong');
+        haptic('error');
+        session.streak = 0;
+        session.lives = Math.max(0, session.lives - 1);
+        renderLives();
+
+        // Подсветка правильного ответа
+        el.answerButtons.forEach((b) => {
+          if (Number(b.dataset.value) === correct) b.classList.add('correct');
+        });
+
+        el.equationCard.classList.remove('animate-pop');
+        void el.equationCard.offsetWidth;
+        el.equationCard.classList.add('animate-shake');
+        el.feedbackText.textContent = `Правильный ответ: ${correct}`;
+
+        setTimeout(() => {
+          if (session.lives <= 0) {
+            el.modalGameOver.classList.remove('hidden');
+          } else {
+            renderQuestion();
+          }
+        }, 780);
+      }
+    }
+
+    function finishLevel() {
+      savedState.level += 1;
+      savedState.completedLevelsCount += 1;
+      saveProgress();
+
+      const completedLvl = savedState.level - 1;
+      el.completeTitle.textContent = `Уровень ${completedLvl} пройден!`;
+      el.completeScore.textContent = `+${session.levelScore}`;
+      el.completeStreak.textContent = session.streak;
+      el.completeLives.textContent = `${session.lives}/${MAX_LIVES}`;
+
+      if (session.lives < MAX_LIVES) {
+        el.btnCompleteAddLife.classList.remove('hidden');
+      } else {
+        el.btnCompleteAddLife.classList.add('hidden');
+      }
+
+      // Симуляция Interstitial каждые 2 завершённых уровня
+      if (savedState.completedLevelsCount % 2 === 0) {
+        showSimulatedAd({
+          type: 'Interstitial',
+          duration: 3,
+          title: 'Короткая пауза',
+          subtitle: 'Поддержите разработку бесплатной игры',
+          onComplete: () => showScreen('complete')
+        });
+      } else {
+        showScreen('complete');
+      }
+    }
+
+    /**
+     * Симулятор рекламного оверлея (Rewarded / Interstitial)
+     */
+    function showSimulatedAd({ type, duration, title, subtitle, onComplete }) {
+      if (session.adTimer) clearInterval(session.adTimer);
+
+      el.adTypeLabel.textContent = type;
+      el.adTitle.textContent = title;
+      el.adSubtitle.textContent = subtitle;
+      el.btnCloseAd.classList.add('hidden');
+
+      let left = duration;
+      el.adCountdown.textContent = left;
+      el.adProgressBar.style.width = '0%';
+      el.modalAd.classList.remove('hidden');
+
+      // Запуск плавного заполнения полосы
+      setTimeout(() => {
+        el.adProgressBar.style.width = `${(1 / duration) * 100}%`;
+      }, 40);
+
+      session.adTimer = setInterval(() => {
+        left -= 1;
+        if (left > 0) {
+          el.adCountdown.textContent = left;
+          el.adProgressBar.style.width = `${((duration - left + 1) / duration) * 100}%`;
+        } else {
+          clearInterval(session.adTimer);
+          session.adTimer = null;
+          el.adCountdown.textContent = '✓';
+          el.adTitle.textContent = 'Готово!';
+          el.adSubtitle.textContent = type === 'Rewarded' ? 'Жизнь восстановлена' : 'Можно продолжать игру';
+          el.btnCloseAd.classList.remove('hidden');
+
+          el.btnCloseAd.onclick = () => {
+            el.modalAd.classList.add('hidden');
+            if (typeof onComplete === 'function') onComplete();
+          };
+        }
+      }, 1000);
+    }
+
+    function watchRewardedForLife(resumeFromGameOver = false) {
+      if (session.lives >= MAX_LIVES) return;
+      haptic('light');
+      el.modalGameOver.classList.add('hidden');
+
+      showSimulatedAd({
+        type: 'Rewarded',
+        duration: 3,
+        title: 'Смотрим ролик...',
+        subtitle: 'Вы получите +1 жизнь после таймера',
+        onComplete: () => {
+          session.lives = Math.min(MAX_LIVES, session.lives + 1);
+          renderLives(true);
+          el.completeLives.textContent = `${session.lives}/${MAX_LIVES}`;
+          if (session.lives >= MAX_LIVES) {
+            el.btnCompleteAddLife.classList.add('hidden');
+          }
+          haptic('success');
+          if (resumeFromGameOver) {
+            renderQuestion();
+          }
+        }
+      });
+    }
+
+    /**
+     * Подписки на события
+     */
+    el.diffButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        savedState.difficulty = btn.dataset.diff;
+        haptic('light');
+        saveProgress();
+        updateMenuUI();
+      });
+    });
+
+    el.btnStartGame.addEventListener('click', () => {
+      haptic('light');
+      startLevel(true);
+    });
+
+    el.btnBackMenu.addEventListener('click', () => {
+      haptic('light');
+      showScreen('menu');
+    });
+
+    el.btnHeaderLives.addEventListener('click', () => {
+      if (session.lives < MAX_LIVES) {
+        watchRewardedForLife(false);
+      }
+    });
+
+    el.answerButtons.forEach((btn) => {
+      btn.addEventListener('click', () => handleAnswer(btn));
+    });
+
+    el.btnWatchAdLife.addEventListener('click', () => watchRewardedForLife(true));
+
+    el.btnRestartLevel.addEventListener('click', () => {
+      haptic('light');
+      startLevel(true);
+    });
+
+    el.btnCompleteAddLife.addEventListener('click', () => watchRewardedForLife(false));
+
+    el.btnNextLevel.addEventListener('click', () => {
+      haptic('light');
+      startLevel(session.lives <= 0);
+    });
+
+    el.btnCompleteMenu.addEventListener('click', () => {
+      haptic('light');
+      showScreen('menu');
+    });
+
+    /**
+     * Точка входа
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTelegramTheme();
+      loadProgress(() => {
+        showScreen('menu');
+      });
+    });
+  </script>
+</body>
+</html>
